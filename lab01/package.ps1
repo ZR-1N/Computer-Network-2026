@@ -14,8 +14,12 @@ function Write-SubmissionZip([string]$Path, [string[]]$Files) {
         }
     } finally { $archive.Dispose(); $stream.Dispose() }
 }
-$sourceFiles = @('README.md','CMakeLists.txt','build.ps1','build-msvc.cmd',
-    'src/common.hpp','src/server.cpp','src/client.cpp')
-Write-SubmissionZip (Join-Path $repo ($base + '_源码.zip')) $sourceFiles
-Write-SubmissionZip (Join-Path $repo ($base + '_可执行程序.zip')) @('bin/chat_server.exe','bin/chat_client.exe')
+$sourceFiles = @(Get-ChildItem -LiteralPath $PSScriptRoot -File | ForEach-Object { $_.Name })
+foreach ($directory in Get-ChildItem -LiteralPath $PSScriptRoot -Directory) {
+    if ($directory.Name -eq 'report') { continue }
+    $sourceFiles += Get-ChildItem -LiteralPath $directory.FullName -Recurse -File | ForEach-Object {
+        $_.FullName.Substring($PSScriptRoot.Length + 1).Replace('\','/')
+    }
+}
+Write-SubmissionZip (Join-Path $repo ($base + '.zip')) $sourceFiles
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'report/main.pdf') -Destination (Join-Path $repo ($base + '_实验报告.pdf')) -Force
