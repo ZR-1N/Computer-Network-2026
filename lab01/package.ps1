@@ -1,10 +1,10 @@
 ﻿$ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$dist = Join-Path $repo 'dist'
+$dist = $repo
 New-Item -ItemType Directory -Force $dist | Out-Null
-$zipPath = Join-Path $dist 'lab01_2412456_尚文轩.zip'
+$zipPath = Join-Path $dist '2412456_尚文轩_实验一.zip'
 # Explicit file allowlist: no private-demo, Git metadata, previews, or TeX intermediates.
-$relative = @('README.md','PROTOCOL.md','CMakeLists.txt','build.ps1','build-msvc.cmd','package.ps1')
+$relative = @('README.md','PROTOCOL.md','CMakeLists.txt','build.ps1','build-msvc.cmd')
 $relative += Get-ChildItem "$PSScriptRoot/src" -File | ForEach-Object { "src/$($_.Name)" }
 $relative += @('bin/chat_server.exe','bin/chat_client.exe')
 $relative += Get-ChildItem "$PSScriptRoot/tests" -File | ForEach-Object { "tests/$($_.Name)" }

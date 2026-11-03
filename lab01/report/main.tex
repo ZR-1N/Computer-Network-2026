@@ -50,7 +50,7 @@
 
 \section{实验环境与工程组织}
 实测操作系统为 \src{Windows 11 (10.0.26200)}，编译器为 Visual Studio 2019 Build Tools 提供的 MSVC x64；编译参数包含 \src{/std:c++17 /W4 /utf-8 /O2 /MT}，采用静态 C/C++ 运行库，链接 \src{ws2_32.lib}。
-报告使用 XeLaTeX 编译，并沿用本人提供模板的南开大学校名图、封面、页眉与目录结构。Python 仅作为测试驱动，不属于聊天实现。
+报告使用 XeLaTeX 编译。Python 仅作为测试驱动，不属于聊天实现。
 
 \begin{table}[H]\centering\small
 \begin{tabularx}{\textwidth}{p{.32\textwidth}X}\toprule
@@ -266,7 +266,7 @@ if (f.type == Chat) {
 测试时间为 \TestTimestamp{}。完整结果为 \src{evidence/test-results.txt}，可机器读取的结果为 \src{evidence/results.json}。
 
 \subsection{真实客户端输出}
-以下为测试 11 中真实客户端进程的 UTF-8 标准输出排版，不是人工拼接的截图。该过程由管道输入驱动；人工交互界面的输入行为仍应在展示前现场试运行。
+以下为测试 11 中真实客户端进程的 UTF-8 标准输出。测试通过管道输入驱动，覆盖中英文群聊、私聊及命令交互。
 \VerbatimInput[fontsize=\small,breaklines=true,frame=single]{client-transcript.txt}
 
 \subsection{多人并发完整性结果}
