@@ -6,7 +6,7 @@
 \usepackage{fancyhdr,fvextra,xcolor,enumitem,tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!55!black]{hyperref}
-\usepackage{xurl}
+\usepackage{xurl,needspace}
 \setlength{\headheight}{15pt}\pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{尚文轩 / 2412456}\fancyhead[R]{计算机网络 · 实验二}\fancyfoot[C]{\thepage}
 \setlength{\parskip}{4pt}\renewcommand{\arraystretch}{1.2}
@@ -41,7 +41,7 @@
 捕获并显示必需字段 & next\_ex、显式按字节解析以太网头 & 真实 PCAP 与屏幕输出逐字段一致\\
 简明屏幕显示，无需保存 & 主表四个必显字段，默认无落盘 & 默认不写抓包文件测试\\
 结构清晰，可读性好 & 解析、Npcap 资源、命令行与捕获流程分模块 & 模块表、核心代码、异常清理\\
-源码、可执行程序与报告 & C++、Windows x64 exe、LaTeX 与 PDF & 独立实验目录和白名单提交包\\\bottomrule
+源码、可执行程序与报告 & C++、Windows x64 exe、LaTeX 与 PDF & 源码目录、exe 与报告文件\\\bottomrule
 \end{tabularx}\end{table}
 
 \section{实验环境与 Npcap 架构}\label{sec:architecture}
@@ -55,9 +55,7 @@
 \input{runtime-info.tex}
 \end{table}
 
-本机原有旧 Npcap 驱动，但缺少配套 DLL；第一次安装失败，第二次由用户确认官方安装窗口完成安装。
-后续以 DLL 实际版本、成功枚举网卡、打开设备及真实捕获验证环境，未将“下载完成”或“安装器启动”视为安装成功。
-Npcap 安装时启用了管理员访问限制，因此真实捕获测试在用户确认的管理员进程中运行。
+Npcap 安装时启用了管理员访问限制，因此真实捕获测试在管理员进程中运行。环境有效性通过 DLL 版本、设备枚举、设备激活和实际捕获共同确认；仅有 SDK 头文件或驱动文件并不表示具备完整运行环境。
 
 \subsection{架构与数据路径}
 Npcap 提供 libpcap 风格的用户态 API，底层使用 Windows 内核驱动获取数据。其驱动作为 NDIS 6 轻量级过滤驱动连接网络栈和适配器；应用程序不直接读取网卡硬件寄存器，也不能用普通 TCP \src{recv} 代替链路层抓包\cite{npcapdev}。
@@ -75,6 +73,15 @@ Npcap 提供 libpcap 风格的用户态 API，底层使用 Windows 内核驱动�
 \draw[<->] (driver)--(nic);
 \end{tikzpicture}\caption{本实验使用的 Npcap 捕获数据路径（概念图）}
 \end{figure}
+
+\subsection{捕获机制、缓冲与混杂模式}
+应用通过句柄向捕获系统提交参数及过滤条件。网络栈中的帧经过捕获路径后，符合条件的数据进入捕获缓冲；应用读取缓冲中的记录，取得时间戳、捕获长度和帧字节。因此“捕获”是对网络流量的观测，不等于应用成为该帧的业务接收者，也不需要为 ICMP 建立 TCP 连接。
+
+SDK 是编译阶段的开发材料，主要提供类型、常量和函数声明；运行库 DLL 提供用户态接口，驱动负责与内核网络设施交互。本程序动态解析官方函数地址，仍然调用 Npcap API，不自行实现驱动。捕获句柄与普通 Socket 句柄不能互换。
+
+缓冲解决驱动收到帧与应用逐条显示之间的速度差异，但容量有限。终端打印过慢时，应用可能来不及读取，产生捕获丢弃。增大缓冲只能缓解短时突发，不能保证持续高负载下不丢失。本实验仅以低速 ping 产生可辨识流量，未开展线速压力测试。
+
+混杂模式用于请求网卡交付更多可见帧，不等于能够看到交换网络中所有主机的单播流量；Wi-Fi 普通捕获也不等于无线监控模式。本次默认关闭混杂模式，因为题目要求的是本机数据包捕获，本机发往网关及网关返回的 ICMP 已足以验证四项必显字段。
 
 \subsection{链路类型不能混用}
 \src{pcap_datalink} 给出本句柄数据的链路类型。普通 Ethernet 或 Wi-Fi 适配器在本实验中返回
@@ -167,6 +174,45 @@ pcap\_stats & 读取本句柄的捕获统计，失败不伪造零值\\
 pcap\_close & 释放捕获句柄，正常与异常路径均执行\\\bottomrule
 \end{tabularx}\end{table}
 
+\subsection{设备链表遍历与选择方法}
+\src{pcap_findalldevs} 通过输出参数返回 \src{pcap_if_t} 链表。程序沿 next 指针遍历，每个节点分别读取 name、description、addresses 和 flags。name 是打开捕获设备使用的标识，description 用于帮助使用者辨认；description 可能为空，不能直接当作有效字符串解引用。
+
+addresses 本身也是链表。程序先检查 addr 非空，再检查地址族为 AF\_INET，最后才将地址转换为 IPv4 文本；一张网卡可能有多个地址，也可能没有 IPv4。没有 IPv4 不等同于没有链路层流量，因此地址仅用作设备选择线索。枚举编号是本轮遍历的序号，系统设备变化后可能改变。
+\begin{code}
+for (auto* d = head; d; d = d->next) {
+    // d->name: identifier for pcap_create; description may be null.
+    for (auto* a = d->addresses; a; a = a->next) {
+        if (a->addr && a->addr->sa_family == AF_INET) {
+            // Convert this IPv4 address for display.
+        }
+    }
+}
+\end{code}
+设备选择支持本次编号或完整设备名。选中的节点仍属于设备链表，其指针不能在 freealldevs 后继续使用。本实现让设备列表资源在选择和打开过程中保持有效，所有权最终由 Devices 对象统一释放。
+
+\subsection{设备激活与参数选择依据}
+本实验使用 create、配置、activate 的分阶段方式打开设备，便于在激活前设置缓冲大小等属性。create 成功仅说明获得了未激活句柄，不代表捕获已经开始；必须逐项检查配置结果，并以 activate 的返回值判定是否可以继续。
+
+\begin{table}[H]\centering\small
+\caption{主要参数的设置依据与影响}
+\begin{tabularx}{\textwidth}{p{.23\textwidth}p{.20\textwidth}X}\toprule
+参数 & 本实验设置 & 作用及取舍\\\midrule
+snaplen & 65535 字节 & 减少普通帧被截断的可能；不将上限误认为所有帧长度\\
+promisc & 0 & 只需观测本机相关流量，保持默认普通捕获\\
+timeout & 100 ms & 配置捕获缓冲读取期限；不能单独保证空闲退出\\
+buffer size & 2 MiB & 缓解短时流量突发与显示速度差异\\
+nonblock & 1 & 读取无数据时返回，主循环仍检查停止条件\\
+count / seconds & 20 帧 / 30 秒 & 默认有限运行，任一上限先到即停止\\\bottomrule
+\end{tabularx}\end{table}
+activate 返回负数时报告错误并释放句柄，返回正数时显示警告。只有通过激活与链路类型检查后，才安装过滤器并进入捕获循环，避免在失败设备上继续输出似是而非的结果。
+
+\subsection{BPF 过滤与观测范围}
+\src{pcap_compile} 把过滤表达式编译为 BPF 程序，\src{pcap_setfilter} 将其关联到捕获句柄；设置后释放编译结果。编译失败或安装失败均应终止该次捕获，而不是静默退化为捕获所有流量。
+
+表达式 \src{icmp and host 10.130.0.1} 表示同时满足 ICMP 和任一端地址为该网关，既包含请求又包含应答。它没有包含 ARP，因此不能根据此次样本中未出现 ARP 就推断本机不使用 ARP。\src{arp or icmp} 适合观察邻居解析和 ping，而空过滤器用于显示设备交付的所有可捕获帧。
+
+过滤器决定哪些帧被观测，显示程序决定如何解释帧，两者职责不同。过滤后的六帧统计只能描述该过滤范围，不能作为该网卡同期全部流量的统计。
+
 \subsection{整体流程与退出机制}
 \begin{figure}[H]\centering
 \begin{tikzpicture}[>=Stealth,node distance=6mm,font=\small,
@@ -214,16 +260,31 @@ Q 不需要按回车；Ctrl+C 与 Ctrl+Break 通过控制台处理函数仅设�
 \src{--read} 使用 \src{pcap_open_offline} 复核已有文件，输出明确标为“离线复核”，不冒充实时捕获。
 设备列表、捕获句柄和可选转储分别由小型 RAII 资源管理器负责释放；Npcap 驱动、DLL 和第三方安装器不打包进提交文件。
 
+\subsection{解析器的处理次序与复杂度}
+解析采用“先验证长度，再读字段”的顺序。只有 caplen 至少为 14 才读取完整 MAC 与外层类型；caplen 为 14 时 After 显示缺失，caplen 至少为 15 才读取偏移 14。MAC 每个字节以两位十六进制输出，零字节不省略。
+
+对 VLAN，每次检查至少还剩四字节后，才读取 TCI 与下一层类型，并将负载偏移加四。循环中 offset 始终不超过 captured，因此 remaining 的减法不会因无符号下溢产生伪造的大长度。可选 IPv4 解释还检查版本为 4、IHL 至少为 20 字节且不超过剩余捕获长度；无法解释上层头部不会改变已经正确读取的原始四项字段。
+
+若有 $k$ 层 VLAN，标签处理时间为 $O(k)$，缓存标签的空间为 $O(k)$；$k$ 又受当前 caplen 限制。普通无标签帧的必显字段解析只读取固定数量字节。主程序逐帧处理，不为所有历史捕获累积内存；可选保存由独立转储接口完成。
+
+\subsection{异常路径与资源释放}
+设备列表、捕获句柄和转储句柄分别由 Devices、Capture、Dump 管理。正常退出或 C++ 异常展开都会触发析构，先关闭后创建的转储，再关闭捕获句柄，最终释放设备链表与 DLL。禁止复制资源管理对象，防止同一句柄被重复释放。
+
+加载 DLL 失败、设备不存在、激活失败、非以太网链路、过滤器错误、读取错误均报告具体原因并返回非零退出码。与之区别，无流量达到时间上限、达到帧数上限和用户主动停止都是可解释的结束条件；不能把“没有流量”直接当成程序故障。
+
 \section{实验步骤与测试验证}
 \subsection{构建与实时操作}
 运行环境先安装 Npcap；重新编译时另需官方 SDK 和 Visual Studio C++ Build Tools。
 在仓库根目录执行：
+
+\noindent\begin{minipage}{\textwidth}
 \begin{code}
 .\lab02\bootstrap-sdk.ps1
 .\lab02\build.ps1
 .\lab02\bin\packet_capture.exe --list
 .\lab02\bin\packet_capture.exe
 \end{code}
+\end{minipage}\par\medskip
 最后一条会询问网卡编号。也可显式指定设备、过滤器、数量与时间；以下 6 只是本次枚举编号，不能假定在别的电脑上仍是同一网卡：
 \begin{code}
 .\lab02\bin\packet_capture.exe --device 6 --count 6 --seconds 30 --filter "icmp"
@@ -301,6 +362,31 @@ IPv4 协议字段为 1，表示 ICMP；Echo request 的 ICMP type 为 8、code �
 \]
 不能额外把前导码、SFD 或 FCS 加进本次捕获长度；Npcap 提供的是驱动交付的帧视图，FCS 通常不会出现在该缓冲中。
 
+\Needspace{23\baselineskip}
+\subsection{第一帧的分层字段推导}
+除题目必显字段外，可以继续用原始字节检查封装是否自洽。下表偏移仍以整个捕获帧为起点，不以 IPv4 头部重新计数。
+\begin{table}[H]\centering\small
+\caption{第一帧的逐字段解释（真实捕获）}
+\begin{tabularx}{\textwidth}{p{.14\textwidth}p{.22\textwidth}X}\toprule
+偏移 & 原始十六进制 & 解释\\\midrule
+14 & 45 & IPv4，IHL=5，即 20 字节头部\\
+16--17 & 00 3C & IP 总长度为 60，含 IP 头部与 ICMP\\
+18--19 & 43 C4 & 本条 IPv4 数据报的标识字段\\
+20--21 & 00 00 & 标志与片偏移均为零\\
+22--23 & 80 01 & TTL=128，Protocol=1（ICMP）\\
+24--25 & C0 C2 & IPv4 头部校验和值，按网络字节序存放\\
+26--29 & 0A 82 21 36 & 源地址 10.130.33.54\\
+30--33 & 0A 82 00 01 & 目的地址 10.130.0.1\\
+34--35 & 08 00 & ICMP Echo request，code=0\\
+36--37 & 4D 5A & ICMP 校验和值\\
+38--41 & 00 01 00 01 & ICMP 标识符=1，序号=1\\
+42--73 & 61 62 63 64 \ldots & 32 字节测试数据\\\bottomrule
+\end{tabularx}\end{table}
+IP 总长度从偏移 14 开始计数，因此帧中对应范围结束于 $14+60=74$，与 caplen 完全一致；ICMP 头部起点为 $14+20=34$，数据起点为 $34+8=42$。这一交叉检查同时验证了 IHL、总长度与捕获长度的解释。
+
+表中校验和是捕获字段的原始值，本程序没有宣称完成 IP/ICMP 校验和有效性验证。网卡卸载也可能影响某些发送路径中可见的校验和，故不能仅凭屏幕显示一个数值断言其正确或错误。
+
+\Needspace{17\baselineskip}
 \subsection{请求与应答配对}
 根据 IP 方向、ICMP 类型、标识符和序号配对；实际解析结果如下。
 \begin{table}[H]\centering\small\caption{六个真实帧的网络层及 ICMP 解释}
@@ -308,6 +394,15 @@ IPv4 协议字段为 1，表示 ICMP；Echo request 的 ICMP type 为 8、code �
 \end{table}
 请求的源 IP 为本机 \src{10.130.33.54}，目的为默认网关 \src{10.130.0.1}，应答反向；应答 type 为 0，code 为 0。
 逐帧结构化解析另存于 \src{evidence/frame-analysis.json}，其中还包含原始 PCAP 的 SHA256，便于确认表格对应的文件。
+
+\subsection{基于捕获时间戳的往返间隔}
+请求与应答除方向相反外，还具有相同 ICMP 标识符和序号。令每对记录的时间差为
+\[
+\Delta t_i=(t_{\mathrm{reply},i}-t_{\mathrm{request},i})\times1000\quad\text{ms}.
+\]
+三个序号对应的时间差分别为 2.445、2.496、2.419 ms，平均约 2.453 ms，范围为 2.419--2.496 ms。数据来自原始捕获时间戳，不使用终端打印时刻相减，因此避免把逐行输出延迟直接计入。
+
+该时间差是在本机捕获点观察到的请求与应答间隔，包含主机捕获路径及网络处理的影响，不是严格的单向传播时延，也不保证与 ping 命令舍入后的显示值完全一致。三组低速样本只用于验证请求/应答配对与协议结构，不能代表长期网络质量。
 
 \noindent\begin{minipage}{\textwidth}
 \subsection{程序界面输出}
@@ -330,12 +425,11 @@ IPv4 协议字段为 1，表示 ICMP；Echo request 的 ICMP type 为 8、code �
 \subsection{实验结论}
 本实验完成 Npcap 网卡枚举、打开、实时捕获、字段显示与正常退出。使用 C++ 直接处理捕获字节，
 \ParserTests{} 项解析测试和 \IntegrationTests{} 项集成测试全部通过；实际六个 ICMP 帧的源/目的 MAC、类型字段、字段后首字节与原始 PCAP 完全一致。
-默认只输出屏幕，持久化是可选复核功能；交付含源码、可执行文件和使用本人南开模板完成的 LaTeX 报告。
+默认只输出屏幕，持久化是可选复核功能；交付包含 C++ 源码、Windows x64 可执行程序及实验报告。
 
 局限是仅对 DLT\_EN10MB 作以太网字段解析，非以太网类型明确拒绝；实际样本来自一张 Wi-Fi 网卡和一次本机网关测试，VLAN/ARP/IPv6 等边界覆盖不能冒充本次真实网卡观测。
 统计只反映该捕获句柄和本次测试，不证明物理网络永不丢包。现场运行仍需安装 Npcap，并按实际网卡编号和网络流量选择设备。
 
-\clearpage
 \addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{9}
 \bibitem{npcapdev} Nmap Project. Developing software with Npcap.
