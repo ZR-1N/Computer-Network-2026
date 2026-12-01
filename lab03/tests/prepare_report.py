@@ -19,6 +19,18 @@ values={'UnitCount':tests['protocol_tests'],'IntegrationCount':tests['integratio
 def table(name,columns,header,rows):
     (R/name).write_text('\\begin{tabular}{'+columns+'}\\toprule\n'+header+r' \\ \midrule'+'\n'
         +'\n'.join(' & '.join(map(str,row))+r' \\' for row in rows)+'\n\\bottomrule\\end{tabular}\n',encoding='utf-8')
+course=json.loads((E/'course'/'results.json').read_text(encoding='utf-8'))
+assert len(course)==11 and len({(r['file'],r['path'],r['window']) for r in course})==11
+assert all(r['sender']['success'] and r['receiver']['success'] for r in course)
+def observed(row):
+    result=row['sender']
+    return [f"{result['total_seconds']:.3f}",f"{result['throughput_mib_s']:.4f}",result['retransmissions']]
+table('course-files.tex','llrrrr','文件 & 链路 & 字节 & 时间/s & MiB/s & DATA重传',[
+    [row['file'], '直连' if row['path']=='direct' else 'Router', row['bytes'], *observed(row)]
+    for row in sorted(course,key=lambda r:(r['file'],r['path'])) if row['window']==16])
+table('course-windows.tex','rrrrr','窗口 & 时间/s & MiB/s & DATA重传 & 最大在途',[
+    [row['window'], *observed(row), row['sender']['max_in_flight']]
+    for row in sorted(course,key=lambda r:r['window']) if row['file']=='helloworld.txt' and row['path']=='router'])
 table('performance-table.tex','rrrrrr','丢包概率 & 窗口 & 平均时间/s & 平均MiB/s & MiB/s范围 & 平均重传',[
     [f"{p['loss']:.0%}".replace('%',r'\%'),p['window'],f"{p['mean_seconds']:.3f}",f"{p['mean_mib_s']:.4f}",
      f"{p['min_mib_s']:.4f}--{p['max_mib_s']:.4f}",f"{p['mean_retransmissions']:.1f}"] for p in perf['summary']])

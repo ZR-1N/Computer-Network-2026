@@ -1,0 +1,6 @@
+STATE LISTEN fixed-window=64
+STATE SYN_RECEIVED session=dfb5dfaa51806e27 W=64
+STATE ESTABLISHED receiving into .part
+FILE_COMMITTED bytes=1655808 CRC32=0xd614825a
+STATE CLOSED close acknowledged
+RESULT {"role":"receiver","success":true,"error":"","session":"dfb5dfaa51806e27","file_size":1655808,"crc32":3591668314,"window":64,"chunk":1200,"total_seconds":13.9799,"data_seconds":13.9773,"throughput_mib_s":0.112955,"throughput_mbit_s":0.947538,"data_sent":0,"data_received":2294,"retransmissions":0,"control_retries":0,"ack_sent":2295,"ack_received":0,"checksum_errors":0,"invalid_packets":0,"foreign_packets":0,"duplicates":914,"out_of_order":1397,"max_in_flight":0,"max_buffered":62,"close_confirmed":true}

@@ -1,0 +1,47 @@
+{
+  "date_local": "2026-12-01",
+  "course_archive": {
+    "name": "lab3测试环境.zip",
+    "size_bytes": 19985366,
+    "sha256": "0d4d119208c3ea8c789ae3d3d30eed4c2a9a751c6740ad3b35aac51b26e1e292"
+  },
+  "router": {
+    "name": "Router.exe",
+    "size_bytes": 94720,
+    "sha256": "6f8256ebf22af8970b9e0649c23adcf408ab9fe2c6f7742618ecf1477052d85d"
+  },
+  "inputs": [
+    {
+      "name": "1.jpg",
+      "size_bytes": 1857353,
+      "sha256": "a50d1261984aba099d011202a696ce641dda3120b33e5fff40036c54484335cc"
+    },
+    {
+      "name": "2.jpg",
+      "size_bytes": 5898505,
+      "sha256": "53a4985fecad0796914054fe74fffcce1b0546d9ca73cac1084ffa3c0146a9ff"
+    },
+    {
+      "name": "3.jpg",
+      "size_bytes": 11968994,
+      "sha256": "b9a42d4e0a192993beecaa39a4ffe51af65b373ed8763f1485df86398d4d8470"
+    },
+    {
+      "name": "helloworld.txt",
+      "size_bytes": 1655808,
+      "sha256": "b285b2da62faa30cbbf3c8b721edff314a2969c26ecec3d43a804e89a8495af7"
+    }
+  ],
+  "loopback": "127.0.0.1",
+  "sender_port": 19000,
+  "router_port": 19001,
+  "receiver_port": 19002,
+  "router_loss_percent": 5,
+  "router_misscount": 20,
+  "router_delay_ms": 0,
+  "rto_ms": 250,
+  "chunk_bytes": 1200,
+  "retry_limit": 40,
+  "receiver_idle_ms": 15000,
+  "verification": "Both applications exit successfully. The driver compares length and independently hashes the input and received file with SHA-256; results.json stores the common digest."
+}

@@ -1,6 +1,6 @@
 # 实验三：基于 UDP 的可靠文件传输（RUDP-SR/1）
 
-Windows x64、C++17、基础 Winsock API。程序自行实现三次握手、校验和、累计 ACK+64位SACK、选择重传、固定同大小窗口及连接关闭，不使用现成可靠传输框架。
+Windows x64、C++17、基础 Winsock API。程序自行实现三步握手与就绪确认、校验和、累计 ACK+64位SACK、选择重传、固定同大小窗口及连接关闭，不使用现成可靠传输框架。
 
 ## 直接运行
 
@@ -43,7 +43,16 @@ Windows x64、C++17、基础 Winsock API。程序自行实现三次握手、校�
 默认只绑定127.0.0.1。跨主机显式给出 `--bind 本机IPv4`；发送端使用实际对端或Router的 `--peer`、`--port`，需要固定源端口时加 `--local-port`。
 接收端对回复目标使用实际收到SYN的来源地址。本项目转发器以同一UDP端口双向转发，独立于收发程序；可以不用它，按课堂Router拓扑调整地址和端口。
 
-教师提供的《实验说明》只重申“规定测试环境、给定测试文件”，未附具体清单。本工程实测明确采用本机模拟链路和自生成文件，不能冒充尚未提供的课堂指定环境。补充材料后可直接用同一程序重测。
+课程 Router 实验使用回环地址 127.0.0.1，发送端固定源端口 19000，Router 监听 19001，接收端监听 19002。
+在课程 Router 界面将路由器 IP 和服务器 IP 都设为 127.0.0.1，端口分别设为 19001 和 19002，丢包率设为 5，延时设为 0，再点“确定”。课程 Router 对正向报文每 20 个丢弃一个，反向报文直接转发。
+将课程包的 helloworld.txt 解压到当前目录。随后在两个 PowerShell 中先运行接收端，再运行发送端。每次使用新的输出路径。
+
+```powershell
+.\bin\rudp.exe recv --port 19002 --output received.txt --window 16 --rto-ms 250 --idle-ms 15000
+.\bin\rudp.exe send --port 19001 --local-port 19000 --file ".\helloworld.txt" --window 16 --rto-ms 250 --idle-ms 15000
+```
+
+原始课程测试结果与日志见 `evidence/course/`。项目内置转发器提供独立的定点丢包及其他故障测试。
 
 ## 构建与复核
 
@@ -57,16 +66,14 @@ python -X utf8 tests/benchmark.py
 要求Visual Studio C++ Build Tools；`/W4 /WX /MT`。CMake备用：
 
 ```powershell
-cmake -S . -B ../build/lab03
-cmake --build ../build/lab03 --config Release
-ctest --test-dir ../build/lab03 -C Release --output-on-failure
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 32项协议/窗口测试；20项真实UDP集成测试。性能实验为同一128KiB文件，W=1/4/16/64、双向丢包0/10/20%，每种3次，固定单向延迟8ms、RTO100ms、负载1200字节。全部接收文件逐字节及SHA256复核。
 每次原始数据见 `evidence/performance.csv` 与 `evidence/benchmark/`，汇总见 `performance-summary.json`。
 
-协议完整说明见 `PROTOCOL.md`；详细实验报告为 `report/main.pdf` 与 `report/main.tex`。
-运行 `report/build-report.ps1` 从证据生成表图并编译，运行 `package.ps1` 生成提交ZIP。
-展示指南、5–6分钟讲稿、问答与一键演示脚本放在仓库根目录被忽略的 `private-demo/`，不放进教师提交包。
+协议完整说明见 `PROTOCOL.md`。
 
 本实验只提供教学可靠传输，不提供身份认证、加密、拥塞控制或断点续传。校验和与CRC32用于差错检测，不是抗恶意篡改机制。

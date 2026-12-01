@@ -18,7 +18,7 @@
 \author{\begin{minipage}{.85\textwidth}\centering\Large
 姓名：\underline{尚文轩}\\[.6em]学号：\underline{2412456}\\[.6em]
 专业：\underline{计算机科学与技术}\\[.6em]任课教师：\underline{徐敬东、张建忠}\end{minipage}}
-\date{\Large 2026年10月22日}
+\date{\Large 2026年12月1日}
 \begin{document}
 \maketitle\thispagestyle{empty}\clearpage\pagenumbering{arabic}
 {\small\setlength{\parskip}{0pt}\tableofcontents}\clearpage
@@ -29,8 +29,7 @@
 自行实现连接状态、差错检测、流水线选择确认重传与固定窗口，不使用 CSocket、现成可靠 UDP 或传输框架。
 
 课程《实验说明》第6页强调连接管理、校验和、选择确认、同大小固定窗口，以及在规定环境传输给定文件；第8页要求运行展示、必要日志和传输协议讲解。
-该说明及备注中未列出具体文件清单、Router参数或拓扑，因此本报告\textbf{明确采用本机可控模拟链路与自生成文件}。
-这不能代替尚未提供的课堂指定环境；同一程序支持任意输入文件、显式地址和端口，可在补充要求后重测。
+12 月发放的课程测试包提供测试图片、文本和 Router 工具。本实验使用同一套收发程序先做本机直连，再接入课程 Router 完成指定文件传输与窗口对比。原有的自生成文件和内置转发器实验另行保留，用于可复现地验证定点错误及随机故障。
 
 \begin{table}[H]\centering\small
 \caption{实验要求与实现、验证对应}
@@ -41,7 +40,7 @@
 流水线与选择确认 & ack\_base + 64位SACK，各段独立计时 & 丢DATA 2时只重传DATA 2\\
 同大小固定窗口 & 双方固定W，握手不一致拒绝 & W=1/4/16/64、缓存上界断言\\
 单向文件、双向控制 & DATA向接收端，ACK等反向 & 真实UDP进程交互\\
-性能与完整交付 & 时间、有效吞吐率、日志、源码、exe、报告 & 36次窗口/丢包实测与SHA256复核\\\bottomrule
+性能与完整交付 & 时间、有效吞吐率、日志、源码、exe、报告 & 四个指定文件、课程 Router 窗口对比与 SHA256 复核\\\bottomrule
 \end{tabularx}\end{table}
 
 \section{系统结构与运行环境}
@@ -279,7 +278,7 @@ UTF-16命令行转UTF-8，再经filesystem路径进入Windows文件API，中文�
 这覆盖握手末确认丢失及关闭末确认丢失；日志中的control\_retries与DATA重传分开统计，避免将握手重试混入数据重传率。
 重传预算耗尽时返回非零状态，对端收到RESET后终止；没有对端时SYN重试也会在预算内结束。
 
-\section{窗口与丢包性能实验}\label{sec:performance}
+\section{内置转发器的窗口与丢包实验}\label{sec:performance}
 \subsection{配置、计时与单位}
 使用同一份确定性生成的128KiB二进制文件（\BenchBytes{}字节），负载1200字节，总计110段。
 固定窗口W=1、4、16、64；转发器对两个方向的每个数据报独立按0\%、10\%、20\%概率丢弃；单向配置延迟8ms，RTO100ms。
@@ -314,7 +313,30 @@ G_{\mathrm{Mbit/s}}=\frac{8F}{10^6T}.
 
 W64、20\%组的吞吐范围约0.1095--0.2087MiB/s，波动明显，控制报文丢失也会影响总时间。
 每组只有3次，本次结果可用于说明窗口影响，不能宣称统计显著或外推到任意真实广域网。
-本协议没有拥塞控制，窗口增大不代表在共享网络上可以无限提升发送速率；现场仍应按课堂规定环境重测。
+本协议没有拥塞控制，窗口增大不代表在共享网络上可以无限提升发送速率。
+
+\clearpage
+\section{课程测试文件与 Router 验收}
+\subsection{环境、拓扑与口径}
+课程包中的四个原始文件直接解压作为发送输入。\emph{Router 程序说明}允许自行配置 IP 和端口，规定课程 Router 只在发送端到接收端方向模拟损伤，反向直接转发，数据报上限为 15000 字节\cite{courserouter}。本实验负载为 1200 字节，含协议首部的 DATA 数据报为 1248 字节。
+三个进程同机运行，均使用 127.0.0.1。发送端固定源端口 19000，课程 Router 监听 19001 并转至接收端 19002。直连组的发送目的端口为 19002。
+为对照窗口效应，正式 Router 组设置界面丢包率 5\%、延时 0 ms，启动日志显示 Misscount 为 20，即按工具说明周期性丢弃正向报文。该配置与上一节双向独立随机丢包的模型不同，两个实验的绝对吞吐率不直接合并。
+各次使用相同的 250 ms RTO、40 次重试预算和 15 秒接收空闲上限。先启动转发器与接收端，再启动发送端，逐次使用新的接收路径。两端均须报告成功，最后比较长度和源/目标 SHA256，确认接收结果与输入相同。
+
+\subsection{四个指定文件的完整传输}
+\begin{table}[H]\centering\small
+\caption{四个指定文件，双方固定窗口 W=16，每种路径一次}
+\input{course-files.tex}
+\end{table}
+表中吞吐率包含协议建立、数据和接收提交时间，计算口径与内置转发器实验相同。课程 Router 路径的周期性缺口使发送窗口等待超时重传，文件较大时该等待反复发生。直连组主要反映本机处理开销，受调度、计时与文件提交影响。
+日志、课程压缩包与 Router 的 SHA256、源文件摘要、运行参数保存在 \src{evidence/course/}。
+
+\subsection{相同文件的窗口对比}
+\begin{table}[H]\centering\small
+\caption{课程 Router，helloworld.txt，双方同窗口，每个窗口一次}
+\input{course-windows.tex}
+\end{table}
+W=1 时每次只允许一个分段在途，W 增大后可以在等待某一确认时继续发送当前窗口内的其他分段。由于发送序列和重传改变了报文到达 Router 的顺序，各组并不必然丢失相同的分段。本次 W=64 的有效吞吐率为 0.1129 MiB/s，相比 W=1 的 0.0617 MiB/s 约为 1.83 倍，但 DATA 重传由 72 次上升至 1616 次。DATA 重传计数包含因超时触发的重复发送，不能据此直接反推 Router 的实际丢弃数。较大的窗口提高了本次有效吞吐率，同时增加了重传开销。课程组每个配置只有一次观察，重复实验及随机故障覆盖见上一节；不能把表中有限配置的结果外推为任意窗口或链路的性能。
 
 \section{问题处理与结论}
 \begin{enumerate}
@@ -328,7 +350,7 @@ W64、20\%组的吞吐范围约0.1095--0.2087MiB/s，波动明显，控制报文
 
 本实验完成基于基础UDP套接字的单向可靠文件传输：连接管理、全报文差错检测、流水线选择确认、逐段重传与同大小固定窗口均已实现。
 \UnitCount{}项协议测试、\IntegrationCount{}项集成测试和\BenchRuns{}次性能传输提供了可复核证据。
-协议边界包括有限重试、无身份认证/加密、无拥塞控制和无断点续传；本机模拟结果与课堂待指定环境明确区分。
+协议边界包括有限重试、无身份认证/加密、无拥塞控制和无断点续传；内置转发器模拟和课程 Router 实测各自使用独立配置与日志。
 
 \addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{9}
@@ -337,5 +359,6 @@ W64、20\%组的吞吐范围约0.1095--0.2087MiB/s，波动明显，控制报文
 \bibitem{winsock} Microsoft. Using Winsock.
 \url{https://learn.microsoft.com/en-us/windows/win32/winsock/using-winsock}.
 \bibitem{course} 课程教学材料：《实验说明》，编程实验3与演示讲解要求，第6、8页。2026年课程提供版本。
+\bibitem{courserouter} 计算机网络与信息安全研究室：《Router程序说明》，2025年11月11日，第1--3页。
 \end{thebibliography}
 \end{document}
